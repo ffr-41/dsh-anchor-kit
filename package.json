@@ -2,7 +2,7 @@
   "name": "dsh-anchor-kit",
   "version": "0.4.17",
   "type": "module",
-  "description": "Three anchor-side capabilities in one bundle: a post-compaction nudge that pushes 'read your summary first', an edit ledger with size-drop guard, and an anchor_check tool that runs a workspace's own structural checks. · 锚的三件合一：压后自动提醒读摘要、编辑流水与掉块守卫、以及在会话工作区跑通用结构检查的工具。",
+  "description": "Session continuity plus a memory you can audit: after context compaction it nudges a re-read of the summary, keeps an edit ledger that flags a sudden block-count drop, runs structure and dependency checks, and offers memory propose / audit / recall — approval always stays with the human. · 让长会话在上下文压缩后仍能接续，也让记忆可审计：压后提醒读摘要、编辑流水与掉块报警、结构与依赖检查，以及记忆的提出 / 审计 / 找回 —— **批准权始终在人**。",
   "main": "./index.js",
   "exports": {
     ".": "./index.js",
@@ -30,7 +30,6 @@
     "icon.svg",
     "README.md",
     "bin",
-    "checks.json",
     "skills",
     "LICENSE"
   ],

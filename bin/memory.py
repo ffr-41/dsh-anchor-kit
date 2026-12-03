@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# ！！发布副本，别在这里改功能。来源：根目录 memory.py（sha256:df7197ee）。
+# ！！发布副本，别在这里改功能。来源：根目录 memory.py（sha256:8d756b8e）。
 #    改法：改根目录那份 → `python plugins/anchor-kit/genbin.py`（本文件由它生成，不进 git）。
 """memory.py —— 聊天类会话的「只追加记忆」：写一行、留指纹、验没被改写。
 
@@ -421,6 +421,11 @@ def render_index(path):
     for i, b in enumerate(_lines(raw), 1):
         t = _as_text(b).strip()
         if not t:
+            continue
+        # 2026-12-03 修：**只有 `- ` 开头的是条目**。
+        # 原来把标题、`>` 引用、分节标题也算进来 → 索引声明 33 条，正文实际 30 条。
+        # 而「索引=正文」那道闸两边都出自本函数，**永远绿**，抓不到这个错。
+        if not t.startswith("- "):
             continue
         kind = "事实"
         for name, rx in INDEX_KIND:

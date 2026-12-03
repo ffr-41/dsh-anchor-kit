@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# ！！发布副本，别在这里改功能。来源：根目录 anchor.py（sha256:e41a38ec）。
+# ！！发布副本，别在这里改功能。来源：根目录 anchor.py（sha256:52877f7e）。
 #    改法：改根目录那份 → `python plugins/anchor-kit/genbin.py`（本文件由它生成，不进 git）。
 """anchor.py —— 「锚」的通用检查器（原型）。
 
@@ -2042,6 +2042,26 @@ def run_checks(root, summary_path, archive_path, opt):
                 _bad62.append("%s 写死了 %s —— 每次发布都会变成假话"
                               "（版本看 dsh.plugin.json / 页面，数量现读）"
                               % (os.path.relpath(_doc62, _pk), "、".join(_hits62)))
+        # 2026-12-03 补：**对外可见的不止两篇文档** —— manifest 里的 `description` 是插件页第一眼那句。
+        # 实撞：package.json 还写着「三件合一」，而锚早不是三件。**这句写死件数，与 README 写死版本同罪。**
+        for _mf62 in ("package.json", "dsh.plugin.json"):
+            _mp = os.path.join(_pk, _mf62)
+            if not os.path.exists(_mp):
+                continue
+            try:
+                _md62 = json.load(io.open(_mp, encoding="utf-8-sig"))
+            except Exception:
+                continue
+            _ds62 = str(_md62.get("description") or "")
+            _hd62 = []
+            if re.search(r"\bv\d+\.\d+", _ds62):
+                _hd62.append("版本号")
+            if re.search(r"[一二三四五六七八九十\d]+\s*件合一", _ds62):
+                _hd62.append("件数")
+            if _hd62:
+                _bad62.append("%s 的 description 写死了 %s —— 插件页第一眼那句会变成假话"
+                              % (_mf62, "、".join(_hd62)))
+
         _cfg_ind62 = [None]
         # YAML 结构：`config:` 之后的所有子键必须同一缩进（拿不到 PyYAML，就查这条最容易错的结构）
         _yml = os.path.join(_pk, "cordis.patch.yml")
