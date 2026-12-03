@@ -89,7 +89,11 @@ function sectionCounts(cwd, sumFile) {
     const t = fs.readFileSync(path.join(cwd || process.cwd(), sumFile), 'utf8');
     const steps = (t.match(/^##\s*0\.5[^\n]*?(\d+)\s*步/m) || [])[1];
     const star = (t.match(/^###\s*1A[^\n]*?(\d+)\s*条/m) || [])[1];
-    return { steps, star };
+    // 2026-12-03（P1-5）：**节号存在性**也要报 —— 解析不到数字 ≠ 这个节没有；
+    // 而节真没有时，通知里还写「§0.5 必读」就是让人去找不存在的东西（读错节比不读更糟）。
+    const has05 = /^##\s*0\.5/m.test(t);
+    const has1A = /^###?\s*1A/m.test(t) || /must-read:/.test(t);
+    return { steps, star, has05, has1A };
   } catch { return {}; }
 }
 
@@ -100,6 +104,7 @@ function startNudge(ctx, config, log) {
   // 2026-12-03：缓存 compaction/summary 里的实数（end 事件本身没有 token 数）
   const CMP_CACHE = new Map();          // compactionId -> {tokens,start,end}
   const CMP_COUNT = { manual: 0, auto: 0 };  // 本会话压缩次数（手动/自动）
+  const CMP_SEEN = { at: 0, last: '' };      // 最近一次看到 compaction 事件
 
   // 2026-12-02：**两级单向门**（用户「90%±2% 区间是不是更合理」→「改」）。
   // 为什么不用对称区间 [88,92]：压力不是均匀涨的（单轮实测能跳 3–6%），
@@ -144,7 +149,7 @@ function startNudge(ctx, config, log) {
             ? [
               top.tag + ' 阈值进度 ' + pct.toFixed(1) + '%（**阈值口径**，不是窗口百分比）。',
               '**开始准备收尾，但不必停手** —— 手上这件可以做完。**开新任务之前**先落一句摘要（只追加，3 行也算）。',
-              '为什么不再要求立刻停：自动压缩会**按宿主配置保留一段最近上下文**（`retainRatio` 默认 0.16）、工具调用是原子的、变更表已记；'
+              '为什么不再要求立刻停：自动压缩会**按宿主配置保留一段最近上下文**（`retainRatio` 默认 0.16；**实测一次保留约 32%**）、工具调用是原子的、变更表已记；'
               + '压后 nudge 会提醒「用尾部核最近 3 条」。**压缩不是灾难，只是视线转移。**',
               '到 90% 我会再叫一次（那时改成：先落摘要，再做完手上这件）。',
             ].join('\n')
@@ -174,6 +179,10 @@ function startNudge(ctx, config, log) {
       // `tool/call`/`tool/result` 是确定会来的 → 两个都挂，节流兜住频率。
       if (type === 'turn/end' || type === 'tool/result') { maybeThresholdNudge(session); return; }
       // 2026-12-03：summary 事件才带 shadowedTokenCount / shadowedRange —— 先缓存，等 end 用
+      if (type === 'compaction/summary' || type === 'compaction/end') {
+        CMP_SEEN.at = Date.now();
+        CMP_SEEN.last = type;
+      }
       if (type === 'compaction/summary') {
         const dd = (event && event.data) || {};
         const rng = dd.shadowedRange || {};
@@ -189,10 +198,22 @@ function startNudge(ctx, config, log) {
         const sid = session?.header?.id ?? session?.id;
         if (!sid) return;
         const cwd = session?.header?.cwd || session?.cwd || config.cwd || '';
-        const sum = summaryFor(sid, cwd) || '摘要-<代号>.md';
-        const { steps, star } = sectionCounts(cwd, sum);
+        // 2026-12-03：**找不到摘要就不假装有**。原来这里兜底成占位名，通知会让模型去读不存在的文件；
+      // 现在记下 null，下面走「聊天模式」（只说日志完好与怎么查）。
+      const sumHit = summaryFor(sid, cwd);
+      const sum = sumHit || '摘要-<代号>.md';
+      const chatMode = !sumHit;
+        const { steps, star, has05, has1A } = sectionCounts(cwd, sum);
         const at05 = steps ? `§0.5（压后 ${steps} 步）` : '§0.5（压后必读）';
         const at1A = star ? `§1A ★（${star} 条）` : '§1A ★（必看）';
+        // 2026-12-03（P1-5）：三态 —— 两个节都在 / 只有一个 / 都没有（结构不同）。
+        const hasNone = !has05 && !has1A;
+        const readLine = hasNone
+          ? `读 \`${sum}\`（**这份摘要的结构与默认不同：没有 §0.5 / §1A** —— 别去找节号，`
+            + '改读两样：**标 ★ 的结论** 与任何带「压后」字样的段；都找不到就整读一遍，**别猜**），跑 `python check.py`。'
+          : (has05 !== has1A)
+            ? `读 \`${sum}\` 的 ${has05 ? at05 : at1A}（**另一个节这份摘要里没有，别找**），跑 \`python check.py\`。`
+            : `读 \`${sum}\` 的 ${at05}和 ${at1A}，跑 \`python check.py\`。`;
         const ev = (event && event.data) || event || {};
         const byUser = Boolean(ev.sourceCommandId);
         const info = CMP_CACHE.get(String(ev.compactionId || '')) || {};
@@ -218,7 +239,11 @@ function startNudge(ctx, config, log) {
           // 2026-12-03：本通知可能落进**子代理/分支会话**（宿主的 session/event 是全局的）。
           // 加一句显式自检：读不到就忽略，别按主会话的摘要硬套。
           '（若本会话里读不到下面这份摘要，说明这是子代理/分支会话 —— **直接忽略本条**，不要按主会话的摘要行事。）',
-          `${head}第一件事：读 \`${sum}\` 的 ${at05}和 ${at1A}，跑 \`python check.py\`。`,
+          // ② 聊天模式：没有摘要文件时**不提摘要、不提 check、不提抽检** —— 那是文档线的动作。
+          chatMode
+            ? `${head}这个工作区里没有本会话的摘要文件，所以**不用读摘要、也不用跑 check** —— 你只需要知道一件事：`
+              + '**压掉的是上下文，不是日志。** 每一次问答都完整落在会话日志里，随时可查（半秒级）。'
+            : `${head}第一件事：${readLine}`,
           `**这次压了多少**：${masked} · 本会话第 **${cnt.manual + cnt.auto}** 次压缩`
             + `（手动 ${cnt.manual} / 自动 ${cnt.auto}）。`,
           byUser
@@ -227,17 +252,26 @@ function startNudge(ctx, config, log) {
               + '而且手动**同样付全量重算**，保真更少 ⇒ 下次到 85/90 就落摘要 + 开新会话，别等手动压。'
             : '✅ **这次是自动压缩：它按宿主配置保留了一段最近上下文**（`retainRatio` 默认 0.16，实际量随窗口变）—— 所以可以「**用尾部原文核最近 3 条**」'
               + '（刚压完、摘要刚被重读过，矛盾此刻最刺眼，比事后抽检便宜）。',
-          '压后三件：① ' + (byUser ? '回检摘要（无尾部）' : '用尾部核最近 3 条')
-            + ' → 再 §0.5 第 3 步抽检 3 条（`python spotcheck.py add <n> <hit> "…" --kind doc|self`，'
+          // ① 2026-12-03：**每一版都加这一句事实**。知道日志在，才敢花上下文；
+          // 不知道，就只能靠记忆 —— 那才是真正的遗忘。
+          chatMode
+            ? '查法（都不用关键词）：`python logindex.py --recent 2`（最近 2 小时）· '
+              + '`--window -2h --by-turn`（按轮次看原文）· `--find <词>`（全库搜）。'
+            : '**日志也完好**：压掉的是上下文，原文一直在 —— `python logindex.py --recent N` / `--window -2h` 随时可查。',
+          // 2026-12-03：**聊天模式不做「压后三件」** —— 那三件都要求有摘要/文档账，
+          // 没有摘要的工作区硬塞进去只会让模型去找不存在的文件。空串会被 .filter(Boolean) 滤掉。
+          chatMode ? '' : ('压后三件：① ' + (byUser ? '回检摘要（无尾部）' : '用尾部核最近 3 条')
+            + (has05 ? ' → 再 §0.5 第 3 步抽检 3 条（' : ' → 再抽检 3 条（')
+            + '`python spotcheck.py add <n> <hit> "…" --kind doc|self`，'
             + '**参数顺序 n/hit 在前**，写错会静默不落盘）；② 补压后账 `python postcompact.py`；'
-            + '③ 查旧事 `python logindex.py --recent N`（不用关键词）。',
-          (sumPct == null
+            + '③ 查旧事 `python logindex.py --recent N`（不用关键词）。'),
+          chatMode ? '' : (sumPct == null
             ? '摘要热层：**量不到**（先 `python check.py` 看 `摘要热层 N/M`）—— 判据：≥85% 先毕业再追加。'
             : (sumPct >= 85
               ? `摘要热层 **${sumPct}%（≥85%）→ 先毕业再追加**：§1B 的 ○ 搬 \`archive/摘要/结论-归档.md\` → `
                 + '`python archidx.py` → `python archidx.py --fix-counts`。**别追加到 89% 还在加**。'
               : `摘要热层 **${sumPct}%（<85%）→ 直接追加一条**即可，不必毕业。`)),
-          '⚠ 压后**别重写摘要** —— 现在记忆是残的（被遮蔽的细节全没了），整篇重写 = 用缺的覆盖全的；'
+          chatMode ? '' : '⚠ 压后**别重写摘要** —— 现在记忆是残的（被遮蔽的细节全没了），整篇重写 = 用缺的覆盖全的；'
             + '要改只许**追加一条**并写变更行。',
           extra,
         ].filter(Boolean).join('\n');
@@ -439,15 +473,30 @@ function sessionCwd(ctx) {
   for (const f of shapes) {
     try { const v = f(); if (v) return String(v); } catch { /* 下一个 */ }
   }
+  // 2026-12-03：**顺序改了** —— 按会话推导必须在全局缓存之前。
+  // 起因（用户问「插件能跨工作区吗」）：插件是 profile 级、所有工作区共享；而这里原来是
+  // 「全局缓存优先」，两个工作区并存时会把 A 的目录用在 B 的会话上，**静默答错项目**。
+  const _sid = _sessionIdFromCtx(ctx);
+  const fromSid = _workspaceFromSessions(_sid);
+  if (fromSid) {
+    try { fs.writeFileSync(WS_CACHE, fromSid); } catch { /* ignore */ }
+    return fromSid;
+  }
+  // 兜底：连 sid 都拿不到才用缓存，并且**留痕** —— 不然「用了别人的目录」永远查不出来。
   try {
     const c = fs.readFileSync(WS_CACHE, "utf8").trim();
-    if (c && fs.existsSync(path.join(c, "anchor.json"))) return c;
+    if (c && fs.existsSync(path.join(c, "anchor.json"))) {
+      trace('cwd=缓存兜底（本会话 cwd 与 sid 都拿不到）：' + c);
+      return c;
+    }
   } catch { /* ignore */ }
-  const fromEnv = _workspaceFromSessions(_sessionIdFromCtx(ctx)) || _workspaceFromSessions();
+  const fromEnv = _workspaceFromSessions();
   if (fromEnv) {
+    trace('cwd=env 兜底（无 sid）：' + fromEnv);
     try { fs.writeFileSync(WS_CACHE, fromEnv); } catch { /* ignore */ }
     return fromEnv;
   }
+  trace('cwd=process.cwd 兜底（可能不是工作区）：' + process.cwd());
   return process.cwd();
 }
 
@@ -717,7 +766,7 @@ async function registerMemoryRecall(ctx, config, log) {
               // （实测：root 指向不存在的目录 → cwd 不存在 → ENOENT → 校验失败，看不到真错）。
               exit: (typeof err?.code === 'number') ? err.code : (err ? 1 : 0),
               root,
-              stdout: String(stdout || '').slice(-6000),
+              stdout: String(stdout || '').slice(-6000) + selfCheckLine(),
               stderr: String(stderr || '').slice(-1500),
             });
           });
@@ -746,6 +795,21 @@ async function registerMemoryRecall(ctx, config, log) {
 }
 
 /* ---------------- 6) anchor_brief tool（2026-12-02 加；只读，六段各有 fallback） ---------------- */
+/** 压缩后端自检行：把「提醒为什么没响」变成一条常态可见的读数。 */
+function selfCheckLine() {
+  const seen = CMP_SEEN.at ? Math.round((Date.now() - CMP_SEEN.at) / 60000) : null;
+  const cnt = CMP_COUNT.manual + CMP_COUNT.auto;
+  const head = seen === null
+    ? '压缩后端：**本进程还没收到过压缩事件**'
+    : `压缩后端：本进程收到 ${cnt} 次（最近一次 ${seen} 分钟前，${CMP_SEEN.last}）`;
+  const warn = (cnt === 0)
+    ? ' —— 若压力已经很高却从不提醒，多半是**会话组合里没有 `compaction-basic`**'
+      + '（只装 pruner / image-offload 时它不发这个事件）。核法：`plugin_manager list_plugins`，或压一次看会不会收到通知。'
+    : '';
+  return '\n\n—— 锚自检 ——\n' + head + warn;
+}
+
+
 async function registerBrief(ctx, config, log) {
   const defineTool = await loadDefineTool();
   const tool = defineTool({
@@ -808,9 +872,29 @@ async function registerBrief(ctx, config, log) {
    同一判据一处实现（锚自己的规矩）。**旧四个不动**（改动面越小越好）。 */
 async function runPy(ctx, args, argv, timeoutMs) {
   const root = args?.root ? String(args.root) : sessionCwd(ctx);
-  if (!fs.existsSync(path.join(root, 'anchor.json')) && !fs.existsSync(path.join(root, 'anchor.py'))) {
-    const msg = '解析不到工作区（' + String(root) + ' 下没有 anchor.json/anchor.py）—— '
-      + '本宿主里插件拿不到会话 cwd，请显式传 root=<工作区绝对路径>';
+  // 2026-12-03（P0-1）：**三态预检**，每种都给下一步。原来只有一句「解析不到工作区」，用户不知道要初始化。
+  const _hasCfg = fs.existsSync(path.join(root, 'anchor.json'));
+  const _hasPy = fs.existsSync(path.join(root, 'anchor.py'));
+  if (!_hasCfg) {
+    const _state = _hasPy ? '半成品' : '空目录';
+    const msg = [
+      '**这个目录还不是「锚工作区」**（' + _state + '：' + String(root) + '）',
+      _hasPy ? '· 有 anchor.py，但缺 `anchor.json` —— 说明初始化没跑完。'
+             : '· 这个目录里没有锚的文件（**目录本身不空也无所谓** —— 锚要的是 `anchor.json` 加一份摘要骨架）。',
+      '',
+      '**下一步（一条命令，不会覆盖已有文件）：**',
+      '```',
+      'python <插件目录>/bin/anchor_init.py --dir "' + String(root) + '" --code <代号>',
+      '```',
+      '它会：拷脚本 → 长出摘要 / 交接 / 地图 / 变更骨架 → 写 `anchor.json` → 跑一次体检。**人只填内容。**',
+      '',
+      '**不需要工作区的三个工具**：`anchor_deps`（查环境依赖）· `anchor_settings`（设置页地址）'
+        + '· `notify_session`（投递一句话）。',
+      '**需要先有工作区的六个**：`anchor_check` · `anchor_brief` · `anchor_sync_bins` · '
+        + '`memory_recall` · `memory_propose` · `memory_audit`。',
+      '',
+      '（本宿主里插件拿不到会话 cwd；若工作区在别处，显式传 `root=<工作区绝对路径>`。）',
+    ].join('\n');
     return { ok: false, exit: Number(2), root: String(root), stdout: String(''), stderr: String(msg) };
   }
   try { if (fs.existsSync(path.join(root, 'anchor.json'))) fs.writeFileSync(WS_CACHE, root); } catch { /* ignore */ }

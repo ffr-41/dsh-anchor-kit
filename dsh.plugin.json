@@ -1,7 +1,7 @@
 {
   "name": "dsh-anchor-kit",
   "description": "Session continuity plus a memory you can audit: after context compaction it nudges a re-read of the summary, keeps an edit ledger that flags a sudden block-count drop, runs structure and dependency checks, and offers memory propose / audit / recall — approval always stays with the human. · 让长会话在上下文压缩后仍能接续，也让记忆可审计：压后提醒读摘要、编辑流水与掉块报警、结构与依赖检查，以及记忆的提出 / 审计 / 找回 —— **批准权始终在人**。",
-  "version": "0.4.17",
+  "version": "0.4.27",
   "entry": {
     "name": "anchor-kit",
     "inject": [

@@ -1,7 +1,7 @@
-# User patch layer for @local/dsh-anchor-kit.
+﻿# User patch layer for @local/dsh-anchor-kit.
 - insert:
     - id: anchor-kit
-      name: dsh-anchor-kit
+      name: "@local/dsh-anchor-kit"
       config:
         nudge: true
         editlog: true
