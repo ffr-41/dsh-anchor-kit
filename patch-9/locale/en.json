@@ -1,0 +1,9 @@
+{
+  "meta": {
+    "title": "Anchor Kit",
+    "description": "Session continuity plus a memory you can audit: after context compaction it nudges a re-read of the summary, keeps an edit ledger that flags a sudden block-count drop, runs structure and dependency checks, and offers memory propose / audit / recall — approval always stays with the human.",
+    "detail": "docs/DETAIL.md"
+  },
+  "name": "Anchor Kit",
+  "description": "Runtime for reliable AI-session resumption: post-compaction nudge / context-line heads-up / edit ledger / structure check / dependency check / judgement sync / a workflow skill."
+}
