@@ -15,18 +15,19 @@
 
 ## 配置
 
-`cordis.patch.yml` 的 `config` 下七个开关，控制哪几组能力注册：
+`cordis.patch.yml` 的 `config` 下这些开关（**默认都开**，写 `false` 才关）：
 
-| 开关 | 关掉会怎样 |
+| 开关 | 关掉会失去什么 |
 |---|---|
-| `nudge` | 不再注入压后 / 到线提醒 |
-| `editlog` | 不记写入流水与 `drops` |
-| `check` | 不注册 `anchor_check` / `anchor_brief` |
-| `memory` | 不注册 `memory_recall` |
-| `memoryPropose` | 不注册 `memory_propose`（候选不进待审队列） |
-| `memoryAudit` | 不注册 `memory_audit`（不审记忆链） |
-| `brief` | 不注册 `anchor_brief`（开工摘要） |
+| `nudge` | 压后 / 到线提醒 |
+| `editlog` | 写入流水与掉块记录 |
+| `check` | **`anchor_check` 与 `anchor_sync_bins` 两个工具** |
+| `brief` | `anchor_brief`（开工摘要） |
+| `memory` | `memory_recall` |
+| `memoryPropose` | `memory_propose` |
+| `memoryAudit` | `memory_audit` |
+| `notify` | `notify_session`（跨会话投递） |
 
-`anchor_deps` / `anchor_settings` / `anchor_sync_bins` / `notify_session` **没有开关**，随包注册。
+`anchor_deps` / `anchor_settings` **没有开关**，随包注册。
 
 安装、**兼容性（它依赖宿主哪些能力）**、反馈方式：见 [README](README.md)。
