@@ -1,0 +1,9 @@
+{
+  "meta": {
+    "title": "Anchor Kit",
+    "description": "A runtime that lets an AI session resume reliably: a nudge to re-read the summary after compaction, a heads-up as the context line approaches, an edit ledger that flags a sudden drop in a file's block count, structure-check and dependency-check tools, a human-triggered push of the judgement copies into the project, and a bundled skill describing the workflow. The judgement itself lives in the project and does not move with the plugin version.",
+    "detail": "docs/DETAIL.md"
+  },
+  "name": "Anchor Kit",
+  "description": "Runtime for reliable AI-session resumption: post-compaction nudge / context-line heads-up / edit ledger / structure check / dependency check / judgement sync / a workflow skill."
+}

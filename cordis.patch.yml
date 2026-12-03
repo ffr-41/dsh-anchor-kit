@@ -1,0 +1,12 @@
+# User patch layer for @local/dsh-anchor-kit.
+- insert:
+    - id: anchor-kit
+      name: dsh-anchor-kit
+      config:
+        nudge: true
+        editlog: true
+        check: true
+        memory: true
+        brief: true
+        memoryPropose: true
+        memoryAudit: true

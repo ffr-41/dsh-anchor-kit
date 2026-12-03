@@ -1,0 +1,12 @@
+{
+  "name": "dsh-anchor-kit",
+  "description": "Three anchor-side capabilities in one bundle: post-compaction nudge, edit ledger with size-drop guard, and an anchor_check tool for a workspace's own structural checks.",
+  "version": "0.4.17",
+  "entry": {
+    "name": "anchor-kit",
+    "inject": [
+      "tools",
+      "agent"
+    ]
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "name": "dsh-anchor-kit",
+  "version": "0.4.17",
+  "type": "module",
+  "description": "Three anchor-side capabilities in one bundle: a post-compaction nudge that pushes 'read your summary first', an edit ledger with size-drop guard, and an anchor_check tool that runs a workspace's own structural checks. · 锚的三件合一：压后自动提醒读摘要、编辑流水与掉块守卫、以及在会话工作区跑通用结构检查的工具。",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-tools": ">=0.1.0-rc.7"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-tools": {
+      "optional": true
+    }
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "dsh.plugin.json",
+    "locale",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "bin",
+    "checks.json",
+    "skills",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true
+    }
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek",
+    "context",
+    "compaction",
+    "memory",
+    "ledger",
+    "audit"
+  ],
+  "license": "Apache-2.0",
+  "bin": {
+    "dsh-anchor": "bin/anchor.mjs"
+  },
+  "scripts": {
+    "prepack": "python genbin.py"
+  }
+}
